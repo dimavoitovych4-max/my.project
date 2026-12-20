@@ -1,6 +1,7 @@
 # Настройки сервера ПостМейкер AI для Cloudflare Workers
-name = "postmaker"
+name = "my-project"
 main = "src/worker.js"
+workers_dev = true
 compatibility_date = "2025-06-01"
 
 # Само мини-приложение (картинки, стили, код страницы)
