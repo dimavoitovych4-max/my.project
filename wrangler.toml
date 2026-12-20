@@ -14,12 +14,17 @@ binding = "ASSETS"
 binding = "DB"
 database_name = "postmaker"
 
+# Бесплатный AI от Cloudflare (работает, пока не добавлен ключ ANTHROPIC_API_KEY)
+[ai]
+binding = "AI"
+
 # Каждую минуту сервер проверяет и публикует запланированные посты
 [triggers]
 crons = ["* * * * *"]
 
 [vars]
 AI_MODEL = "claude-haiku-5-5"
+WORKERS_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 SUPPORT_CONTACT = "в этот чат"
 
 [observability]
