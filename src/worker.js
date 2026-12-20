@@ -167,7 +167,7 @@ async function userFromInitData(env, initData) {
 
 // ---------- AI (Claude) ----------
 async function claude(env, body) {
-  if (!env.ANTHROPIC_API_KEY) throw new HttpError(503, 'AI ещё не подключён на сервере: добавьте ключ ANTHROPIC_API_KEY.', 'no_ai');
+  if (!env.ANTHROPIC_API_KEY) throw new HttpError(503, 'AI ещё не подключён на сервере.', 'no_ai');
   const res = await fetch((env.AI_API_BASE || 'https://api.anthropic.com') + '/v1/messages', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
@@ -183,6 +183,39 @@ async function claude(env, body) {
   return data;
 }
 const textOf = (data) => (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
+
+// Какой AI использовать: Claude, если есть ключ, иначе бесплатный Workers AI от Cloudflare
+const aiProvider = (env) => (env.ANTHROPIC_API_KEY ? 'claude' : (env.AI || env.WORKERS_AI_MOCK_URL) ? 'workers' : null);
+
+async function workersAI(env, system, messages, maxTokens = 1200) {
+  const model = env.WORKERS_AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+  const input = { messages: [{ role: 'system', content: system }, ...messages], max_tokens: maxTokens, temperature: 0.7 };
+  let out;
+  try {
+    if (env.WORKERS_AI_MOCK_URL) {
+      out = await (await fetch(env.WORKERS_AI_MOCK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, input }) })).json();
+    } else {
+      out = await env.AI.run(model, input);
+    }
+  } catch (e) {
+    const msg = String(e && e.message || e);
+    if (/limit|quota|neuron|429|capacity/i.test(msg)) throw new HttpError(503, 'Бесплатный AI на сегодня исчерпан (дневной лимит Cloudflare). Попробуйте завтра или подключите ключ Claude.', 'ai_quota');
+    throw new HttpError(502, 'AI сейчас недоступен: ' + msg, 'ai');
+  }
+  let text = out && (out.response ?? (out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content));
+  if (text && typeof text === 'object') text = JSON.stringify(text);
+  text = String(text || '').trim();
+  if (!text) throw new HttpError(502, 'AI вернул пустой ответ. Попробуйте ещё раз.', 'ai');
+  return text;
+}
+
+// Достаём JSON из ответа модели (иногда она оборачивает его в ```json)
+function parseJsonReply(text) {
+  const clean = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  const start = clean.indexOf('{'), end = clean.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try { return JSON.parse(clean.slice(start, end + 1)); } catch (e) { return null; }
+}
 
 function voiceRules(s) {
   const tones = { friendly: 'дружелюбный, тёплый, на «вы»', pro: 'деловой, чёткий, без сленга', bold: 'дерзкий, энергичный, короткие фразы' };
@@ -314,7 +347,9 @@ async function chat(env, user, text, offsetMin, tzName) {
   messages.push({ role: 'user', content: text });
   const actions = [];
   let reply = '';
-  for (let step = 0; step < 8; step++) {
+  if (aiProvider(env) === 'workers') {
+    reply = await chatWorkers(env, user, system, messages, offsetMin, actions);
+  } else for (let step = 0; step < 8; step++) {
     const data = await claude(env, { system, messages, tools: AI_TOOLS, max_tokens: 2000 });
     if (data.stop_reason === 'tool_use') {
       messages.push({ role: 'assistant', content: data.content });
@@ -344,10 +379,43 @@ async function generate(env, user, body) {
   const prompt = body.mode === 'improve'
     ? `Улучши этот пост: сделай цепляющее начало, разбей на абзацы, добавь призыв к действию. Сохрани смысл и факты.\n\n${String(body.text || '').slice(0, 4000)}`
     : `Напиши пост для Telegram-канала. Тема: ${topic}. ${body.idea ? 'О чём пост: ' + String(body.idea).slice(0, 1000) : 'Придумай интересный повод сам.'}${body.variant ? '\nЭто новый вариант — сделай его заметно другим, чем обычно.' : ''}`;
+  if (aiProvider(env) === 'workers') {
+    return (await workersAI(env, system + ' Пиши только на русском языке.', [{ role: 'user', content: prompt }], 1200)).replace(/^["«]|["»]$/g, '').trim();
+  }
   const data = await claude(env, { system, messages: [{ role: 'user', content: prompt }], max_tokens: 1200 });
   const text = textOf(data);
   if (!text) throw new HttpError(502, 'AI вернул пустой ответ. Попробуйте ещё раз.', 'ai');
   return text;
+}
+
+// Чат на бесплатном Workers AI: модель отвечает JSON-объектом с текстом и списком действий
+async function chatWorkers(env, user, baseSystem, messages, offsetMin, actions) {
+  const upcoming = (await env.DB.prepare(`SELECT id, channel_id, text, status, scheduled_at, published_at FROM posts WHERE user_id = ? AND status IN ('scheduled','published') ORDER BY COALESCE(scheduled_at, published_at) DESC LIMIT 10`).bind(user.id).all()).results;
+  const system = [
+    baseSystem.replace(/вызовом schedule_post/g, 'действием schedule_post'),
+    upcoming.length
+      ? 'Посты пользователя (запланированные и недавние):\n' + upcoming.map((p) => `- post_id: ${p.id}, ${p.status === 'scheduled' ? 'запланирован на' : 'опубликован'} ${fmtLocal(p.scheduled_at || p.published_at, offsetMin)}: «${plain(p.text).slice(0, 60)}»`).join('\n')
+      : 'У пользователя пока нет запланированных постов.',
+    'Пиши только на русском языке.',
+    'ФОРМАТ ОТВЕТА: верни строго один JSON-объект и больше ничего:\n{"reply": "текст ответа пользователю", "actions": []}\n' +
+    'В actions добавляй действия, только если их нужно выполнить прямо сейчас (после подтверждения пользователя):\n' +
+    '{"type": "schedule_post", "channel_id": "...", "text": "готовый текст поста", "publish_at": "2026-12-21T10:00:00+01:00", "topic": "biz|motiv|fun|news|own"}\n' +
+    '{"type": "publish_now", "channel_id": "...", "text": "готовый текст поста"}\n' +
+    '{"type": "cancel_post", "post_id": "..."}\n' +
+    'Если нужно только ответить, показать текст или задать вопрос — actions пустой. Переносы строк внутри строк пиши как \\n.'
+  ].join('\n\n');
+  const raw = await workersAI(env, system, messages, 2000);
+  const parsed = parseJsonReply(raw);
+  if (!parsed) return raw;
+  const notes = [];
+  for (const a of Array.isArray(parsed.actions) ? parsed.actions.slice(0, 10) : []) {
+    if (!a || !['schedule_post', 'publish_now', 'cancel_post'].includes(a.type)) continue;
+    const out = await runTool(env, user, a.type, a, offsetMin, actions);
+    if (out.error) notes.push('⚠️ ' + out.error);
+  }
+  let reply = String(parsed.reply || '').trim();
+  if (notes.length) reply = (reply ? reply + '\n\n' : '') + notes.join('\n');
+  return reply;
 }
 
 // ---------- посты ----------
@@ -541,7 +609,7 @@ async function handleApi(request, env, url) {
     const plan = effectivePlan(user);
     return {
       user: { id: user.id, first_name: user.first_name, plan, plan_until: plan === 'start' ? 0 : user.plan_until, daily: PLANS[plan].daily, usage_left: usageLeft(user, offset), max_channels: PLANS[plan].channels, settings: settingsOf(user) },
-      channels, posts, bot: { username: (await botInfo(env)).username }, ai: !!env.ANTHROPIC_API_KEY
+      channels, posts, bot: { username: (await botInfo(env)).username }, ai: !!aiProvider(env), ai_provider: aiProvider(env)
     };
   };
 
