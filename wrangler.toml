@@ -1,0 +1,25 @@
+# Настройки сервера ПостМейкер AI для Cloudflare Workers
+name = "postmaker"
+main = "src/worker.js"
+compatibility_date = "2025-06-01"
+
+# Само мини-приложение (картинки, стили, код страницы)
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# База данных. Cloudflare создаст её сам при первой публикации
+[[d1_databases]]
+binding = "DB"
+database_name = "postmaker"
+
+# Каждую минуту сервер проверяет и публикует запланированные посты
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+AI_MODEL = "claude-haiku-5-5"
+SUPPORT_CONTACT = "в этот чат"
+
+[observability]
+enabled = true
