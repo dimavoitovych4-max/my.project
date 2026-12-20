@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#070B18">
+<title>ПостМейкер AI</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Живой фон: циферблаты, бегущие цифры, цветные пятна -->
+<div class="bg" aria-hidden="true">
+  <div class="blob b1"></div>
+  <div class="blob b2"></div>
+  <div class="blob b3"></div>
+  <img class="dial dial-big" src="assets/dial.svg" alt="">
+  <img class="dial dial-small" src="assets/dial.svg" alt="">
+  <div class="digits d1" id="digits1"></div>
+  <div class="digits d2" id="digits2"></div>
+  <div class="digits d3" id="digits3"></div>
+</div>
+
+<main id="app">
+
+  <!-- ===== ГЛАВНАЯ ===== -->
+  <section class="screen" id="screen-home">
+    <div class="row-between">
+      <div class="stack-4">
+        <h1 class="title" id="home-hello">Привет!</h1>
+        <span class="sub" id="home-plan">Тариф «Старт»</span>
+      </div>
+      <button class="chip-pro" id="home-pro" data-go="pricing">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="#FFC266" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>
+        Стать Про
+      </button>
+    </div>
+
+    <button class="ai-card" data-go="chat">
+      <span class="icon-tile shine-cool" style="color: #0B0F1E" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
+      </span>
+      <span class="stack-4" style="flex: 1; gap: 3px">
+        <b style="font-size: 16px">AI-ассистент</b>
+        <span style="font-size: 13px; color: #D6DAF0">«Напиши пост про скидки и опубликуй завтра в 10:00»</span>
+      </span>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B9A4FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+
+    <div class="stats" id="home-stats"></div>
+
+    <div class="section">
+      <div class="row-between">
+        <span class="label">Ближайшие публикации</span>
+        <button class="link" data-go="planner">Все</button>
+      </div>
+      <div class="stack" id="home-upcoming"></div>
+    </div>
+
+    <div class="section">
+      <div class="row-between">
+        <span class="label">AI-идеи на сегодня</span>
+        <button class="link" id="ideas-refresh">Обновить</button>
+      </div>
+      <div class="stack" id="home-ideas"></div>
+    </div>
+  </section>
+
+  <!-- ===== ПЛАНИРОВЩИК ===== -->
+  <section class="screen" id="screen-planner">
+    <div class="stack-4">
+      <h1 class="title">Планировщик</h1>
+      <span class="sub" id="planner-sub"></span>
+    </div>
+    <div class="week" id="week"></div>
+
+    <div class="glass auto-card">
+      <div class="icon-tile" style="background: linear-gradient(135deg, #3BE8B0, #35D0FF); color: #06241B" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/></svg>
+      </div>
+      <div class="stack-4" style="flex: 1">
+        <b style="font-size: 15px">Лучшее время по умолчанию</b>
+        <span style="font-size: 13px; line-height: 1.35; color: #D3F7EA">Новые посты ставим на 18:00 — вечером подписчики активнее</span>
+      </div>
+      <button id="auto-toggle" aria-label="Лучшее время по умолчанию" style="height: 44px; display: flex; align-items: center"><span class="switch"></span></button>
+    </div>
+
+    <span class="label" id="day-label"></span>
+    <div class="stack" id="day-posts"></div>
+    <p class="note">Запланированные посты публикуются автоматически — даже когда приложение закрыто. О публикации бот пришлёт сообщение.</p>
+  </section>
+
+  <!-- ===== AI-АССИСТЕНТ ===== -->
+  <section class="screen" id="screen-chat">
+    <div class="row-between">
+      <button class="back" data-back>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        Назад
+      </button>
+      <div class="stack-4" style="align-items: center; gap: 1px; flex: 1">
+        <h1 class="title sm">AI-ассистент</h1>
+        <span class="sub" id="chat-sub" style="font-size: 12px"></span>
+      </div>
+      <button class="more-btn" id="chat-clear" aria-label="Очистить переписку">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
+      </button>
+    </div>
+    <div class="chat-list" id="chat-list" aria-live="polite"></div>
+    <div class="chat-suggest" id="chat-suggest"></div>
+  </section>
+
+  <!-- ===== НОВЫЙ ПОСТ ===== -->
+  <section class="screen" id="screen-create">
+    <div class="row-between">
+      <button class="back" data-back>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        Отмена
+      </button>
+      <h1 class="title sm" id="create-title">Новый пост</h1>
+      <span style="width: 60px"></span>
+    </div>
+
+    <button class="glass channel-row" id="pick-channel">
+      <span class="avatar-sm" id="ch-avatar" aria-hidden="true">+</span>
+      <span class="stack-4" style="flex: 1; gap: 1px">
+        <span style="font-size: 12px; color: var(--muted)">Куда публикуем</span>
+        <b style="font-size: 15px" id="ch-name">Выберите канал</b>
+      </span>
+      <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+
+    <div class="seg seg-2" id="mode-seg">
+      <button data-mode="ai">С помощью AI</button>
+      <button data-mode="self">Напишу сам</button>
+    </div>
+
+    <div class="chips-scroll" id="topic-chips"></div>
+
+    <div class="glass editor">
+      <label for="editor" class="sr-only">Текст поста</label>
+      <span class="counter" id="counter">0 / 4096</span>
+      <textarea id="editor" rows="6"></textarea>
+      <div class="emoji-row" id="emoji-row"></div>
+      <div class="toolbar">
+        <button class="tool" data-fmt="b" aria-label="Жирный" style="font-weight: 800">Ж</button>
+        <button class="tool" data-fmt="i" aria-label="Курсив" style="font-style: italic; font-family: Georgia, serif">К</button>
+        <button class="tool" data-fmt="a" aria-label="Вставить ссылку">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
+        </button>
+        <button class="tool" id="preview-btn" aria-label="Предпросмотр">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+        <button class="ai-btn" id="ai-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B9A4FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>
+          <span id="ai-label">Сгенерировать</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="cover-row">
+      <span>Обложка</span>
+      <div class="row" style="gap: 4px" id="cover-swatches"></div>
+    </div>
+
+    <div class="glass schedule">
+      <button class="toggle-row" id="plan-toggle" aria-pressed="false">
+        <span class="row">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8FD8FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          Запланировать публикацию
+        </span>
+        <span class="switch"></span>
+      </button>
+      <div class="plan-body" id="plan-body" hidden>
+        <div class="day-chips" id="day-chips"></div>
+        <div class="row">
+          <label for="plan-time" style="font-size: 14px; color: var(--muted); flex: 1">Время публикации</label>
+          <input type="time" id="plan-time" class="time-input" value="18:00">
+        </div>
+        <span class="hint">Вечером, 18:00–20:00, подписчики обычно активнее всего</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== КАНАЛЫ ===== -->
+  <section class="screen" id="screen-channels">
+    <div class="stack-4">
+      <h1 class="title">Каналы и боты</h1>
+      <span class="sub">Посты публикуются в Telegram сами</span>
+    </div>
+    <div class="stack" id="channel-list"></div>
+
+    <div class="glass connect">
+      <span class="h3">Подключить канал</span>
+      <span class="sub">Добавьте нашего бота администратором — и канал подключится сам, за один шаг</span>
+      <button class="btn-primary cool shine-cool" id="add-bot-btn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span id="add-bot-label">Добавить бота в канал</span>
+      </button>
+      <span class="label" style="margin-top: 4px">Или вручную</span>
+      <div class="stack" style="gap: 8px">
+        <span class="step"><i style="background: var(--cyan)">1</i><span>Канал → Администраторы → добавьте <b id="bot-name-step">бота</b></span></span>
+        <span class="step"><i style="background: var(--violet)">2</i>Включите право «Публикация сообщений»</span>
+        <span class="step"><i style="background: var(--pink)">3</i>Введите имя канала и нажмите «Подключить»</span>
+      </div>
+      <div class="field">
+        <label for="chan">Канал</label>
+        <input id="chan" class="input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="@имя_канала">
+      </div>
+      <button class="btn-secondary" id="connect-btn" style="width: 100%">Подключить</button>
+    </div>
+  </section>
+
+  <!-- ===== ТАРИФЫ ===== -->
+  <section class="screen" id="screen-pricing">
+    <button class="back" data-back style="align-self: flex-start">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      Назад
+    </button>
+    <div class="stack-4">
+      <h1 class="title">Тарифы</h1>
+      <span class="sub">Оплата звёздами Telegram, отмена в любой момент</span>
+    </div>
+    <div class="seg seg-2" id="period-seg">
+      <button data-period="month">Месяц</button>
+      <button data-period="year">Год <span class="badge mint">−20%</span></button>
+    </div>
+    <div class="stack" id="plans"></div>
+    <button class="btn-primary shine" id="buy-btn"></button>
+    <p class="note">Оплата проходит внутри Telegram звёздами. Тариф действует 30 или 365 дней и сам не продлевается. Вопросы по оплате — команда /paysupport в боте.</p>
+  </section>
+
+  <!-- ===== ПРОФИЛЬ ===== -->
+  <section class="screen" id="screen-profile">
+    <div class="hero">
+      <div class="avatar-wrap">
+        <img src="assets/dial.svg" alt="" aria-hidden="true">
+        <div class="avatar-lg" id="avatar" aria-hidden="true">Д</div>
+      </div>
+      <h1 class="title" id="profile-name">Гость</h1>
+      <span class="sub" id="profile-sub"></span>
+    </div>
+
+    <button class="premium" data-go="pricing">
+      <span class="icon-tile" style="width: 40px; height: 40px; border-radius: 13px; background: linear-gradient(135deg, #FFC266, #FF6FAE); color: #2A0F1E" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>
+      </span>
+      <span class="stack-4" style="flex: 1; gap: 2px">
+        <b style="font-size: 15px" id="premium-title">ПостМейкер Про</b>
+        <span style="font-size: 12px; color: #F4E3CC" id="premium-sub">Безлимит AI, 5 каналов, автопостинг</span>
+      </span>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFC266" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+
+    <div class="grid-2">
+      <div class="glass mini" style="border-color: rgba(53, 208, 255, 0.4)">
+        <span style="font-size: 12px; color: var(--muted)">AI-генерации сегодня</span>
+        <span class="mono" style="font-size: 22px; font-weight: 700" id="usage-num">0/3</span>
+        <span class="segbar" id="usage-bar"></span>
+      </div>
+      <div class="glass mini" style="border-color: rgba(255, 181, 71, 0.45)">
+        <span style="font-size: 12px; color: var(--muted)">Серия постов</span>
+        <span><b class="mono" style="font-size: 22px" id="streak-num">0</b> <span style="font-size: 13px; color: #FFE0A8" id="streak-word">дней подряд</span></span>
+        <span class="segbar" id="streak-bar" style="grid-template-columns: repeat(7, minmax(0, 1fr))"></span>
+      </div>
+    </div>
+
+    <div class="glass menu">
+      <button class="menu-row" data-sheet="analytics">
+        <span class="tile" style="background: linear-gradient(135deg, #3BE8B0, #35D0FF); color: #06241B" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 20V13M12 20V5M18 20v-9"/></svg></span>
+        <span class="t">Аналитика</span>
+        <span class="mono" style="font-size: 13px; font-weight: 700; color: #7FF0C8" id="an-week"></span>
+        <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+      <button class="menu-row" data-sheet="brand">
+        <span class="tile" style="background: linear-gradient(135deg, #9B7BFF, #FF6FAE)" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+        <span class="t">Голос бренда<small id="brand-sub"></small></span>
+        <span class="badge grad">Новое</span>
+        <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+      <button class="menu-row" data-sheet="templates">
+        <span class="tile" style="background: linear-gradient(135deg, #35D0FF, #9B7BFF)" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16M10 10v10"/></svg></span>
+        <span class="t">Шаблоны постов</span>
+        <span class="mono" style="font-size: 13px; font-weight: 700; color: var(--muted)" id="tpl-count"></span>
+        <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+      <button class="menu-row" id="invite-btn">
+        <span class="tile" style="background: linear-gradient(135deg, #FF6FAE, #FFB547); color: #2A0F1E" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M18 8v6M15 11h6"/></svg></span>
+        <span class="t">Пригласить друзей<small>Поделитесь приложением в Telegram</small></span>
+        <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+      <button class="menu-row" id="notif-toggle" aria-pressed="true">
+        <span class="tile" style="background: linear-gradient(135deg, #FFC266, #FF8A5C); color: #2A0F1E" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg></span>
+        <span class="t">Уведомления от бота<small>Бот напишет, когда пост опубликован</small></span>
+        <span class="switch"></span>
+      </button>
+      <button class="menu-row" data-sheet="settings">
+        <span class="tile" style="background: linear-gradient(135deg, #5B6B9A, #8A93C4)" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></span>
+        <span class="t">Настройки и помощь</span>
+        <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+    </div>
+  </section>
+</main>
+
+<!-- Нижнее меню -->
+<nav class="nav" id="nav" aria-label="Разделы">
+  <button data-tab="home" style="--accent: #8FD8FF">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/></svg>
+    <span>Главная</span>
+  </button>
+  <button data-tab="planner" style="--accent: #3BE8B0">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+    <span>Планы</span>
+  </button>
+  <div class="fab-wrap">
+    <button class="fab shine-cool" id="fab" aria-label="Новый пост">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+  </div>
+  <button data-tab="channels" style="--accent: #B9A4FF">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 3L11 13"/><path d="M22 3l-7 18-4-8-8-4z"/></svg>
+    <span>Каналы</span>
+  </button>
+  <button data-tab="profile" style="--accent: #FF8DBF">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+    <span>Профиль</span>
+  </button>
+</nav>
+
+<!-- Кнопки внизу экрана «Новый пост» -->
+<div class="actionbar" id="actionbar">
+  <button class="btn-secondary" id="draft-btn">Черновик</button>
+  <button class="btn-primary shine" id="send-btn" style="flex: 1">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 3L11 13"/><path d="M22 3l-7 18-4-8-8-4z"/></svg>
+    <span id="send-label">Опубликовать</span>
+  </button>
+</div>
+
+<!-- Поле ввода AI-чата -->
+<div class="chatbar" id="chatbar">
+  <label for="chat-input" class="sr-only">Сообщение для AI</label>
+  <textarea id="chat-input" rows="1" placeholder="Напишите, что опубликовать…"></textarea>
+  <button class="chat-send shine-cool" id="chat-send" aria-label="Отправить">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+  </button>
+</div>
+
+<!-- Экран загрузки / вход только из Telegram -->
+<div class="gate" id="gate">
+  <div class="avatar-wrap"><img src="assets/dial.svg" alt="" aria-hidden="true"><div class="avatar-lg" aria-hidden="true">AI</div></div>
+  <h1 class="title" id="gate-title">ПостМейкер AI</h1>
+  <p class="sub" id="gate-text" style="text-align: center; max-width: 300px">Загружаем…</p>
+  <a class="btn-primary cool shine-cool" id="gate-btn" href="#" hidden style="max-width: 300px; text-decoration: none">Открыть в Telegram</a>
+</div>
+
+<!-- Шторка снизу -->
+<div class="sheet-wrap" id="sheet">
+  <div class="sheet-backdrop" data-close-sheet></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="sheet-handle"></div>
+    <div class="sheet-body" id="sheet-body"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<canvas id="cover-canvas" width="1280" height="720" hidden></canvas>
+
+<script src="app.js"></script>
+</body>
+</html>
